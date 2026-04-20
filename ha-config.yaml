@@ -1,0 +1,145 @@
+
+# Loads default set of integrations. Do not remove.
+default_config:
+
+# Load frontend themes from the themes folder
+frontend:
+  themes: !include_dir_merge_named themes
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml
+template:
+  - sensor:
+      - name: "Battery Bank Total Power"
+        unique_id: battery_bank_total_power
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+        state: >
+          {{ (states('sensor.jk_battery_power') | float(0)) +
+             (states('sensor.jk_bms_battery_2_power') | float(0)) +
+             (states('sensor.solar_assistant_power') | float(0)) +
+             (states('sensor.solar_assistant_power_2') | float(0)) +
+             (states('sensor.solar_assistant_power_3') | float(0)) +
+             (states('sensor.solar_assistant_power_4') | float(0)) }}
+
+      - name: "Battery Bank Total Ah Capacity"
+        unique_id: battery_bank_total_ah_capacity
+        unit_of_measurement: "Ah"
+        state_class: measurement
+        state: >
+          {% set jk1  = states('sensor.jk_battery_capacity_full') | float(0) %}
+          {% set jk2  = states('sensor.jk_bms_battery_2_capacity_full') | float(0) %}
+          {% set eg4  = 400.0 %}
+          {{ (jk1 + jk2 + eg4) | round(1) }}
+
+      - name: "Battery Bank Remaining Ah"
+        unique_id: battery_bank_remaining_ah
+        unit_of_measurement: "Ah"
+        state_class: measurement
+        state: >
+          {% set jk1  = states('sensor.jk_battery_capacity_remaining') | float(0) %}
+          {% set jk2  = states('sensor.jk_bms_battery_2_capacity_remaining') | float(0) %}
+          {% set eg4_1 = (states('sensor.solar_assistant_state_of_charge') | float(0)) / 100 * 100 %}
+          {% set eg4_2 = (states('sensor.solar_assistant_state_of_charge_2') | float(0)) / 100 * 100 %}
+          {% set eg4_3 = (states('sensor.solar_assistant_state_of_charge_3') | float(0)) / 100 * 100 %}
+          {% set eg4_4 = (states('sensor.solar_assistant_state_of_charge_4') | float(0)) / 100 * 100 %}
+          {{ (jk1 + jk2 + eg4_1 + eg4_2 + eg4_3 + eg4_4) | round(1) }}
+
+      - name: "Battery Bank SOC"
+        unique_id: battery_bank_soc
+        unit_of_measurement: "%"
+        device_class: battery
+        state_class: measurement
+        state: >
+          {% set rem  = states('sensor.battery_bank_remaining_ah') | float(0) %}
+          {% set full = states('sensor.battery_bank_total_ah_capacity') | float(1) %}
+          {{ ((rem / full) * 100) | round(1) }}
+
+# ---------------------------------------------------------------------
+# InfluxDB 2.x on batmon VM (192.168.50.48) — home_assistant bucket
+# ---------------------------------------------------------------------
+influxdb:
+  api_version: 2
+  ssl: false
+  host: !secret influx_host
+  port: 8086
+  token: !secret influx_token
+  organization: !secret influx_org
+  bucket: !secret influx_bucket_ha
+  max_retries: 3
+  default_measurement: state
+  tags:
+    source: home_assistant
+  include:
+    entity_globs:
+      - sensor.solar_assistant_*
+      - sensor.jk_battery_*
+      - sensor.jk_bms_battery_*
+      - sensor.battery_bank_*
+      - sensor.openmeteo_*
+      - input_text.panel_change_log
+      - input_datetime.panel_change_at
+
+# ---------------------------------------------------------------------
+# Open-Meteo — weather + solar irradiance (41.628435, -86.291392)
+# ---------------------------------------------------------------------
+rest:
+  - resource: "https://api.open-meteo.com/v1/forecast?latitude=41.628435&longitude=-86.291392&current=temperature_2m,cloud_cover,shortwave_radiation,direct_normal_irradiance,diffuse_radiation,wind_speed_10m,is_day&timezone=auto"
+    scan_interval: 300
+    sensor:
+      - name: "OpenMeteo Temperature"
+        unique_id: openmeteo_temperature
+        value_template: "{{ value_json.current.temperature_2m }}"
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+      - name: "OpenMeteo Cloud Cover"
+        unique_id: openmeteo_cloud_cover
+        value_template: "{{ value_json.current.cloud_cover }}"
+        unit_of_measurement: "%"
+        state_class: measurement
+      - name: "OpenMeteo Shortwave Radiation"
+        unique_id: openmeteo_shortwave_radiation
+        value_template: "{{ value_json.current.shortwave_radiation }}"
+        unit_of_measurement: "W/m²"
+        device_class: irradiance
+        state_class: measurement
+      - name: "OpenMeteo Direct Normal Irradiance"
+        unique_id: openmeteo_dni
+        value_template: "{{ value_json.current.direct_normal_irradiance }}"
+        unit_of_measurement: "W/m²"
+        device_class: irradiance
+        state_class: measurement
+      - name: "OpenMeteo Diffuse Radiation"
+        unique_id: openmeteo_diffuse
+        value_template: "{{ value_json.current.diffuse_radiation }}"
+        unit_of_measurement: "W/m²"
+        device_class: irradiance
+        state_class: measurement
+      - name: "OpenMeteo Wind Speed"
+        unique_id: openmeteo_wind_speed
+        value_template: "{{ value_json.current.wind_speed_10m }}"
+        unit_of_measurement: "km/h"
+        device_class: wind_speed
+        state_class: measurement
+      - name: "OpenMeteo Is Day"
+        unique_id: openmeteo_is_day
+        value_template: "{{ value_json.current.is_day }}"
+        state_class: measurement
+
+# ---------------------------------------------------------------------
+# Panel-change annotation log (shows up as Grafana annotations)
+# ---------------------------------------------------------------------
+input_text:
+  panel_change_log:
+    name: "Panel Change Note"
+    max: 255
+    icon: mdi:solar-power
+
+input_datetime:
+  panel_change_at:
+    name: "Panel Change Timestamp"
+    has_date: true
+    has_time: true

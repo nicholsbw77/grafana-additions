@@ -1,0 +1,33 @@
+# Backups, databases, secrets — never commit
+backups/
+*.db
+*.sqlite
+*.sqlite3
+secrets.yaml
+secrets.yaml.bak
+*.ovpn
+*.CFG
+
+# SSH keys accidentally dropped in the dir
+id_*
+*.pem
+*.key
+claude_pubkey.txt
+
+# Pre-change HA config snapshots (not useful as reference)
+configuration.yaml.bak
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
