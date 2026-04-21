@@ -48,9 +48,43 @@ Two ingest paths land in Influx on purpose:
 
 | File | Purpose |
 |---|---|
-| `dashboard.json` | Grafana dashboard `solar-weather` — 9 panels, 30-day default range, annotated with panel-change events. Import via Grafana UI. |
+| `dashboard.json` | Grafana dashboard `solar-weather` — HA-bucket view, 9 panels, 30-day default range, annotated with panel-change events. Pulls from the `home_assistant` bucket (HA integration path). |
+| `dashboard_solar.json` | Grafana dashboard `sa-mqtt` — raw MQTT view, 10 panels, 24-hour default range. Pulls from the `solar` bucket (Telegraf path) — per-MPPT power/voltage, per-JK-BMS SOC/power, cell-delta health, inverter temp. Independent of HA availability. |
 | `backfill.py` | One-shot script: reads `home-assistant_v2.db` (HA recorder SQLite), writes hourly + 5-min stats for `sensor.solar_assistant_*` and `sensor.jk_*` into the `home_assistant` bucket using HA-compatible line protocol. |
-| `ha-config.yaml` | Reference copy of the HA `configuration.yaml` additions: InfluxDB block, Open-Meteo REST sensors, Battery Bank template sensors, panel-change `input_text` / `input_datetime` for annotations. |
+| `ha-config.yaml` | Reference copy of the HA `configuration.yaml` additions: InfluxDB block, Open-Meteo REST sensors, Battery Bank template sensors (weighted-average SOC with stale-bank skip), panel-change `input_text` / `input_datetime` for annotations. |
+
+## Battery bank math
+
+System: **Sol-Ark inverter** in **closed-loop mode** with the two JK BMSes over CAN
+(Sol-Ark takes SOC directly from JK BMS #1 as battery #1 on the CAN chain). Six
+BMSes in parallel physically:
+
+| Bank | Capacity | Role in SOC math |
+|---|---|---|
+| JK BMS #1 | 320 Ah | **Authoritative** — `sensor.jk_battery_soc` (also on Sol-Ark CAN) |
+| JK BMS #2 | 320 Ah | **Authoritative** — `sensor.jk_bms_battery_2_soc` |
+| EG4 rack pack #1-4 | 4x100 Ah | Ignored (SA reports pack-to-pack SOC drift across the 4 nodes; cell-level balance inside each pack is opaque because SA doesn't expose per-cell data for the EG4s — summing the 4 pack SOCs adds noise either way) |
+| **Total nameplate** | **1040 Ah** | Used for remaining-Ah estimate only |
+
+The `Battery Bank SOC` template is the **equal-weighted average of the two JK
+BMSes**, matching what the inverter is controlling on. The EG4 per-pack SOCs
+(`solar_assistant_state_of_charge_1..4`) and the Sol-Ark's voltage aggregate
+(`solar_assistant_battery_state_of_charge`) are intentionally NOT summed —
+the first group is noisy, the second is a derived estimate.
+
+`Battery Bank Remaining Ah` assumes the parallel bank equilibrates at JK-average
+SOC applied to the full 1040 Ah nameplate (since that's what the inverter's
+closed-loop controller is effectively managing).
+
+### Future work: EG4 per-pack SOC
+
+The EG4 rack BMSes are wired to the Solar Assistant Pi but aren't reliably read
+through SA. If you want per-pack EG4 visibility, options are:
+
+- A direct BMS-to-MQTT poller on the Pi (same approach the JKs use)
+- A Telegraf `inputs.serial` poller hitting the EG4 BMS protocol directly
+
+Not yet implemented.
 
 ## Dashboard panels
 

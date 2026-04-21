@@ -24,50 +24,63 @@ template:
              (states('sensor.solar_assistant_power_3') | float(0)) +
              (states('sensor.solar_assistant_power_4') | float(0)) }}
 
-      - name: "Battery Bank Total Ah Capacity"
-        unique_id: battery_bank_total_ah_capacity
-        unit_of_measurement: "Ah"
-        state_class: measurement
-        state: >
-          {% set jk1  = states('sensor.jk_battery_capacity_full') | float(0) %}
-          {% set jk2  = states('sensor.jk_bms_battery_2_capacity_full') | float(0) %}
-          {% set eg4  = 400.0 %}
-          {{ (jk1 + jk2 + eg4) | round(1) }}
-
-      - name: "Battery Bank Remaining Ah"
-        unique_id: battery_bank_remaining_ah
-        unit_of_measurement: "Ah"
-        state_class: measurement
-        state: >
-          {% set jk1  = states('sensor.jk_battery_capacity_remaining') | float(0) %}
-          {% set jk2  = states('sensor.jk_bms_battery_2_capacity_remaining') | float(0) %}
-          {% set eg4_1 = (states('sensor.solar_assistant_state_of_charge') | float(0)) / 100 * 100 %}
-          {% set eg4_2 = (states('sensor.solar_assistant_state_of_charge_2') | float(0)) / 100 * 100 %}
-          {% set eg4_3 = (states('sensor.solar_assistant_state_of_charge_3') | float(0)) / 100 * 100 %}
-          {% set eg4_4 = (states('sensor.solar_assistant_state_of_charge_4') | float(0)) / 100 * 100 %}
-          {{ (jk1 + jk2 + eg4_1 + eg4_2 + eg4_3 + eg4_4) | round(1) }}
-
+      # Battery bank rollup.
+      # Sol-Ark inverter is in CLOSED-LOOP mode with the two JK BMSes over CAN,
+      # so the authoritative bank SOC is the average of the two JK BMSes.
+      # EG4 server-rack packs are in parallel physically. SA reports PACK-TO-PACK
+      # SOC drift across the 4 nodes (e.g. #1 at 78% while #4 at 70% at the same
+      # terminal voltage). Cell-level balance inside each pack is opaque — SA
+      # doesn't expose per-cell EG4 data. Either way, summing the 4 SOCs adds
+      # noise, so they're excluded from the bank SOC calc.
+      # Total nameplate: 2x320 Ah JK + 4x100 Ah EG4 = 1040 Ah.
       - name: "Battery Bank SOC"
         unique_id: battery_bank_soc
         unit_of_measurement: "%"
         device_class: battery
         state_class: measurement
         state: >
-          {% set rem  = states('sensor.battery_bank_remaining_ah') | float(0) %}
-          {% set full = states('sensor.battery_bank_total_ah_capacity') | float(1) %}
-          {{ ((rem / full) * 100) | round(1) }}
+          {% set banks = [
+            ('sensor.jk_battery_soc',       320),
+            ('sensor.jk_bms_battery_2_soc', 320),
+          ] %}
+          {% set ns = namespace(rem=0.0, tot=0.0) %}
+          {% for sensor, cap in banks %}
+            {% set s = states(sensor) %}
+            {% if s not in ('unknown','unavailable','none') and s is not none %}
+              {% set ns.rem = ns.rem + (s | float(0)) / 100 * cap %}
+              {% set ns.tot = ns.tot + cap %}
+            {% endif %}
+          {% endfor %}
+          {{ (ns.rem / ns.tot * 100) | round(1) if ns.tot > 0 else 'unknown' }}
+
+      # Remaining Ah estimate: assume the parallel bank equilibrates at JK-average SOC
+      # (which is what the inverter is controlling on in closed-loop mode), applied
+      # to the full physical 1040 Ah nameplate.
+      - name: "Battery Bank Remaining Ah"
+        unique_id: battery_bank_remaining_ah
+        unit_of_measurement: "Ah"
+        state_class: measurement
+        state: >
+          {% set soc = states('sensor.battery_bank_soc') %}
+          {% if soc not in ('unknown','unavailable','none') and soc is not none %}
+            {{ ((soc | float(0)) / 100 * 1040) | round(1) }}
+          {% else %}
+            unknown
+          {% endif %}
+
+      - name: "Battery Bank Total Ah Capacity"
+        unique_id: battery_bank_total_ah_capacity
+        unit_of_measurement: "Ah"
+        state_class: measurement
+        state: "1040"
 
 # ---------------------------------------------------------------------
 # InfluxDB 2.x on batmon VM (192.168.50.48) — home_assistant bucket
+# Connection + auth now managed via UI (Settings > Devices & Services >
+# InfluxDB). YAML keeps only include/exclude/tags per HA deprecation
+# notice (connection keys removed in 2026.9.0).
 # ---------------------------------------------------------------------
 influxdb:
-  api_version: 2
-  ssl: false
-  host: !secret influx_host
-  port: 8086
-  token: !secret influx_token
-  organization: !secret influx_org
-  bucket: !secret influx_bucket_ha
   max_retries: 3
   default_measurement: state
   tags:

@@ -1,0 +1,139 @@
+{
+  "dashboard": {
+    "uid": "sa-mqtt",
+    "title": "Solar Assistant (raw MQTT)",
+    "tags": ["solar", "mqtt", "telegraf"],
+    "timezone": "browser",
+    "schemaVersion": 39,
+    "version": 1,
+    "refresh": "10s",
+    "time": { "from": "now-24h", "to": "now" },
+    "annotations": {
+      "list": [
+        {
+          "name": "Panel Changes",
+          "datasource": { "type": "influxdb", "uid": "cfjm8xrc610qoc" },
+          "enable": true,
+          "iconColor": "yellow",
+          "query": "from(bucket: \"home_assistant\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.entity_id == \"panel_change_log\")\n  |> filter(fn: (r) => r._field == \"state\")\n  |> keep(columns: [\"_time\", \"_value\"])",
+          "titleColumn": "_value",
+          "textColumn": "_value",
+          "timeColumn": "_time"
+        }
+      ]
+    },
+    "panels": [
+      {
+        "id": 1, "type": "stat", "title": "Total PV Power",
+        "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+        "datasource": { "type": "influxdb", "uid": "cfjm8xrc610qoc" },
+        "fieldConfig": { "defaults": { "unit": "watt", "thresholds": { "mode": "absolute", "steps": [{"color":"red","value":null},{"color":"orange","value":500},{"color":"green","value":2000}] } }, "overrides": [] },
+        "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields":"", "values":false }, "colorMode":"background", "graphMode":"area" },
+        "targets": [
+          { "refId":"A", "datasource":{"type":"influxdb","uid":"cfjm8xrc610qoc"}, "query": "from(bucket:\"solar\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn:(r)=>r._field==\"value\" and r.topic==\"solar-assistant/inverter_1/pv_power/state\") |> last()" }
+        ]
+      },
+      {
+        "id": 2, "type": "stat", "title": "Load Power",
+        "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+        "datasource": { "type": "influxdb", "uid": "cfjm8xrc610qoc" },
+        "fieldConfig": { "defaults": { "unit": "watt", "color":{"mode":"fixed","fixedColor":"yellow"} }, "overrides": [] },
+        "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode":"value", "graphMode":"area" },
+        "targets": [
+          { "refId":"A", "datasource":{"type":"influxdb","uid":"cfjm8xrc610qoc"}, "query": "from(bucket:\"solar\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn:(r)=>r._field==\"value\" and r.topic==\"solar-assistant/inverter_1/load_power/state\") |> last()" }
+        ]
+      },
+      {
+        "id": 3, "type": "stat", "title": "Grid Power",
+        "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+        "datasource": { "type": "influxdb", "uid": "cfjm8xrc610qoc" },
+        "fieldConfig": { "defaults": { "unit": "watt", "color":{"mode":"thresholds"}, "thresholds": { "mode": "absolute", "steps": [{"color":"green","value":null},{"color":"orange","value":1},{"color":"red","value":500}] } }, "overrides": [] },
+        "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode":"value", "graphMode":"area" },
+        "targets": [
+          { "refId":"A", "datasource":{"type":"influxdb","uid":"cfjm8xrc610qoc"}, "query": "from(bucket:\"solar\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn:(r)=>r._field==\"value\" and r.topic==\"solar-assistant/inverter_1/grid_power/state\") |> last()" }
+        ]
+      },
+      {
+        "id": 4, "type": "stat", "title": "Battery Power (+ = charge)",
+        "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+        "datasource": { "type": "influxdb", "uid": "cfjm8xrc610qoc" },
+        "fieldConfig": { "defaults": { "unit": "watt", "thresholds": { "mode": "absolute", "steps": [{"color":"red","value":null},{"color":"yellow","value":-1},{"color":"green","value":1}] } }, "overrides": [] },
+        "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode":"value", "graphMode":"area" },
+        "targets": [
+          { "refId":"A", "datasource":{"type":"influxdb","uid":"cfjm8xrc610qoc"}, "query": "from(bucket:\"solar\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn:(r)=>r._field==\"value\" and r.topic==\"solar-assistant/total/battery_power/state\") |> last()" }
+        ]
+      },
+      {
+        "id": 5, "type": "timeseries", "title": "PV Power per MPPT",
+        "gridPos": { "h": 9, "w": 12, "x": 0, "y": 4 },
+        "datasource": { "type": "influxdb", "uid": "cfjm8xrc610qoc" },
+        "fieldConfig": { "defaults": { "unit": "watt", "custom": { "lineWidth": 2, "fillOpacity": 15, "showPoints":"never", "stacking":{"mode":"normal","group":"A"} } }, "overrides": [] },
+        "options": { "legend": { "displayMode":"table", "placement":"bottom", "calcs":["mean","max","lastNotNull"], "showLegend":true }, "tooltip": { "mode":"multi" } },
+        "targets": [
+          { "refId":"A", "datasource":{"type":"influxdb","uid":"cfjm8xrc610qoc"}, "query": "from(bucket:\"solar\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn:(r)=>r._field==\"value\" and r.topic==\"solar-assistant/inverter_1/pv_power_1/state\") |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty:false) |> map(fn:(r)=>({r with _field:\"MPPT 1\"}))" },
+          { "refId":"B", "datasource":{"type":"influxdb","uid":"cfjm8xrc610qoc"}, "query": "from(bucket:\"solar\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn:(r)=>r._field==\"value\" and r.topic==\"solar-assistant/inverter_1/pv_power_2/state\") |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty:false) |> map(fn:(r)=>({r with _field:\"MPPT 2\"}))" },
+          { "refId":"C", "datasource":{"type":"influxdb","uid":"cfjm8xrc610qoc"}, "query": "from(bucket:\"solar\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn:(r)=>r._field==\"value\" and r.topic==\"solar-assistant/inverter_1/pv_power_3/state\") |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty:false) |> map(fn:(r)=>({r with _field:\"MPPT 3\"}))" }
+        ]
+      },
+      {
+        "id": 6, "type": "timeseries", "title": "MPPT Voltages",
+        "gridPos": { "h": 9, "w": 12, "x": 12, "y": 4 },
+        "datasource": { "type": "influxdb", "uid": "cfjm8xrc610qoc" },
+        "fieldConfig": { "defaults": { "unit": "volt", "custom": { "lineWidth": 2, "fillOpacity": 0, "showPoints":"never" } }, "overrides": [] },
+        "options": { "legend": { "displayMode":"table", "placement":"bottom", "calcs":["mean","max","lastNotNull"], "showLegend":true }, "tooltip": { "mode":"multi" } },
+        "targets": [
+          { "refId":"A", "datasource":{"type":"influxdb","uid":"cfjm8xrc610qoc"}, "query": "from(bucket:\"solar\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn:(r)=>r._field==\"value\" and r.topic==\"solar-assistant/inverter_1/pv_voltage_1/state\") |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty:false) |> map(fn:(r)=>({r with _field:\"MPPT 1 V\"}))" },
+          { "refId":"B", "datasource":{"type":"influxdb","uid":"cfjm8xrc610qoc"}, "query": "from(bucket:\"solar\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn:(r)=>r._field==\"value\" and r.topic==\"solar-assistant/inverter_1/pv_voltage_2/state\") |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty:false) |> map(fn:(r)=>({r with _field:\"MPPT 2 V\"}))" },
+          { "refId":"C", "datasource":{"type":"influxdb","uid":"cfjm8xrc610qoc"}, "query": "from(bucket:\"solar\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn:(r)=>r._field==\"value\" and r.topic==\"solar-assistant/inverter_1/pv_voltage_3/state\") |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty:false) |> map(fn:(r)=>({r with _field:\"MPPT 3 V\"}))" }
+        ]
+      },
+      {
+        "id": 7, "type": "timeseries", "title": "Battery SOC — JK banks + Sol-Ark voltage-SOC",
+        "gridPos": { "h": 9, "w": 12, "x": 0, "y": 13 },
+        "datasource": { "type": "influxdb", "uid": "cfjm8xrc610qoc" },
+        "fieldConfig": { "defaults": { "unit":"percent", "min":0, "max":100, "custom":{"lineWidth":2,"fillOpacity":10,"showPoints":"never"} }, "overrides": [] },
+        "options": { "legend": { "displayMode":"table","placement":"bottom","calcs":["mean","min","lastNotNull"],"showLegend":true }, "tooltip":{"mode":"multi"} },
+        "targets": [
+          { "refId":"A", "datasource":{"type":"influxdb","uid":"cfjm8xrc610qoc"}, "query": "from(bucket:\"solar\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn:(r)=>r._field==\"value\" and r.topic==\"jk_bms/battery_1/soc\") |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty:false) |> map(fn:(r)=>({r with _field:\"JK BMS #1\"}))" },
+          { "refId":"B", "datasource":{"type":"influxdb","uid":"cfjm8xrc610qoc"}, "query": "from(bucket:\"solar\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn:(r)=>r._field==\"value\" and r.topic==\"jk_bms/battery_2/soc\") |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty:false) |> map(fn:(r)=>({r with _field:\"JK BMS #2\"}))" },
+          { "refId":"C", "datasource":{"type":"influxdb","uid":"cfjm8xrc610qoc"}, "query": "from(bucket:\"solar\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn:(r)=>r._field==\"value\" and r.topic==\"solar-assistant/total/battery_state_of_charge/state\") |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty:false) |> map(fn:(r)=>({r with _field:\"Sol-Ark (voltage est.)\"}))" }
+        ]
+      },
+      {
+        "id": 8, "type": "timeseries", "title": "Battery Power — total + per-JK",
+        "gridPos": { "h": 9, "w": 12, "x": 12, "y": 13 },
+        "datasource": { "type": "influxdb", "uid": "cfjm8xrc610qoc" },
+        "fieldConfig": { "defaults": { "unit":"watt", "custom":{"lineWidth":2,"fillOpacity":5,"showPoints":"never"} }, "overrides": [] },
+        "options": { "legend": { "displayMode":"table","placement":"bottom","calcs":["mean","min","max","lastNotNull"],"showLegend":true }, "tooltip":{"mode":"multi"} },
+        "targets": [
+          { "refId":"A", "datasource":{"type":"influxdb","uid":"cfjm8xrc610qoc"}, "query": "from(bucket:\"solar\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn:(r)=>r._field==\"value\" and r.topic==\"solar-assistant/total/battery_power/state\") |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty:false) |> map(fn:(r)=>({r with _field:\"Total\"}))" },
+          { "refId":"B", "datasource":{"type":"influxdb","uid":"cfjm8xrc610qoc"}, "query": "from(bucket:\"solar\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn:(r)=>r._field==\"value\" and r.topic==\"jk_bms/battery_1/power\") |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty:false) |> map(fn:(r)=>({r with _field:\"JK #1\"}))" },
+          { "refId":"C", "datasource":{"type":"influxdb","uid":"cfjm8xrc610qoc"}, "query": "from(bucket:\"solar\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn:(r)=>r._field==\"value\" and r.topic==\"jk_bms/battery_2/power\") |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty:false) |> map(fn:(r)=>({r with _field:\"JK #2\"}))" }
+        ]
+      },
+      {
+        "id": 9, "type": "timeseries", "title": "JK BMS cell delta (health indicator)",
+        "gridPos": { "h": 8, "w": 12, "x": 0, "y": 22 },
+        "datasource": { "type": "influxdb", "uid": "cfjm8xrc610qoc" },
+        "fieldConfig": { "defaults": { "unit":"volt", "decimals":3, "custom":{"lineWidth":2,"fillOpacity":5,"showPoints":"never"} }, "overrides": [] },
+        "options": { "legend": { "displayMode":"table","placement":"bottom","calcs":["mean","max","lastNotNull"],"showLegend":true }, "tooltip":{"mode":"multi"} },
+        "targets": [
+          { "refId":"A", "datasource":{"type":"influxdb","uid":"cfjm8xrc610qoc"}, "query": "from(bucket:\"solar\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn:(r)=>r._field==\"value\" and r.topic==\"jk_bms/battery_1/cell_diff\") |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty:false) |> map(fn:(r)=>({r with _field:\"JK #1 delta\"}))" },
+          { "refId":"B", "datasource":{"type":"influxdb","uid":"cfjm8xrc610qoc"}, "query": "from(bucket:\"solar\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn:(r)=>r._field==\"value\" and r.topic==\"jk_bms/battery_2/cell_diff\") |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty:false) |> map(fn:(r)=>({r with _field:\"JK #2 delta\"}))" }
+        ]
+      },
+      {
+        "id": 10, "type": "timeseries", "title": "Inverter Temperature",
+        "gridPos": { "h": 8, "w": 12, "x": 12, "y": 22 },
+        "datasource": { "type": "influxdb", "uid": "cfjm8xrc610qoc" },
+        "fieldConfig": { "defaults": { "unit":"celsius", "custom":{"lineWidth":2,"fillOpacity":10,"showPoints":"never"} }, "overrides": [] },
+        "options": { "legend": { "displayMode":"list","placement":"bottom","showLegend":true }, "tooltip":{"mode":"multi"} },
+        "targets": [
+          { "refId":"A", "datasource":{"type":"influxdb","uid":"cfjm8xrc610qoc"}, "query": "from(bucket:\"solar\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn:(r)=>r._field==\"value\" and r.topic==\"solar-assistant/inverter_1/temperature/state\") |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty:false) |> map(fn:(r)=>({r with _field:\"Inverter\"}))" }
+        ]
+      }
+    ]
+  },
+  "overwrite": true,
+  "message": "Solar Assistant raw MQTT dashboard v1"
+}
